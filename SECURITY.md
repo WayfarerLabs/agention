@@ -98,16 +98,16 @@ the server's part of them on every request, and the web UI renders content inert
   answers as an image, which runs no script and loads nothing. The SVG is never shown any other way.
   Its `blob:` URL, opened on its own by browser navigation, would be a document of the web UI's
   origin under none of the web UI's content security policy, where what Mermaid's strict level
-  keeps, such as an image in a label or a link, would load; so the page revokes each image's URL as
-  soon as the image has loaded, leaving none to open, and until then only the page's own script
-  knows it. A source over 10,000 characters is not drawn, and Mermaid runs at its strict security
-  level. Where a browser runs the frame on the page's own thread, a diagram that sends Mermaid into
-  a busy loop can still freeze the page; the size cap and Mermaid's own limits are the defense
-  there. The content security policy lets the web UI load only its own scripts, styles, images,
-  media, web app manifest, and workers, and the `blob:` images it makes from the frame's answers,
-  and frame only the diagram frame, as a second line. No text can break the web UI: a field that
-  fails to render shows as its text, and text nested too deeply shows as text without being parsed.
-  Text can still slow it: some Markdown parses in more than linear time
+  keeps, such as an image shape's picture or a link, would load; so the page revokes each image's
+  URL as soon as the image has loaded, leaving none to open, and until then only the page's own
+  script knows it. A source over 10,000 characters is not drawn, and Mermaid runs at its strict
+  security level. Where a browser runs the frame on the page's own thread, a diagram that sends
+  Mermaid into a busy loop can still freeze the page; the size cap and Mermaid's own limits are the
+  defense there. The content security policy lets the web UI load only its own scripts, styles,
+  images, media, web app manifest, and workers, and the `blob:` images it makes from the frame's
+  answers, and frame only the diagram frame, as a second line. No text can break the web UI: a field
+  that fails to render shows as its text, and text nested too deeply shows as text without being
+  parsed. Text can still slow it: some Markdown parses in more than linear time
   ([ADR 0024](docs/adrs/0024-parsing-long-markdown-off-the-page.md)). Measured in Node on a
   desktop-class machine, text of up to 1,500 code points, every message's text among it, takes the
   parser at most about 20 milliseconds, and parses on the page as it renders. A thread page renders

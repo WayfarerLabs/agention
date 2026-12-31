@@ -17,11 +17,6 @@ function put(name: string, content: string): void {
   writeFileSync(name, content);
 }
 
-// eplPackage is the package.json of a package under the EPL, for fakePackage.
-function eplPackage(name: string, version: string): string {
-  return JSON.stringify({ name, version, license: "EPL-2.0", type: "module", main: "index.js" });
-}
-
 // noticedPackage returns a package that the build supplies notice text for,
 // and the lines of that text.
 function noticedPackage(): { name: string; version: string; lines: string[] } {
@@ -55,6 +50,7 @@ describe("bundle", () => {
     fakePackage(join(modules, "@scope/nested"), "@scope/nested", {
       "LICENSE.md": "nested license text\n",
       NOTICE: "nested notice text\n",
+      THIRD_PARTY_NOTICES: "ported code's notice text\n",
       "index.js": 'export { name } from "inner";\n',
     });
     fakePackage(join(modules, "@scope/nested/node_modules/inner"), "inner", {
@@ -75,6 +71,7 @@ describe("bundle", () => {
       "@scope/nested 1.2.3",
       "nested license text",
       "nested notice text",
+      "ported code's notice text",
       "inner 1.2.3",
       "inner license text",
     ]) {
@@ -231,10 +228,17 @@ describe("bundle", () => {
     expect(existsSync(join(root, "dist", noticesFile))).toBe(false);
   });
 
-  it("refuses a package under the EPL with no supplied notice", async () => {
+  it("refuses a package under the EPL", async () => {
     const root = tempDir();
     fakePackage(join(root, "node_modules/copyleft"), "copyleft", {
-      "package.json": eplPackage("copyleft", "1.0.0"),
+      "package.json": JSON.stringify({
+        name: "copyleft",
+        version: "1.0.0",
+        license: "EPL-2.0",
+        type: "module",
+        main: "index.js",
+      }),
+      LICENSE: "license text\n",
     });
     put(join(root, "src/main.ts"), 'import { name } from "copyleft";\nconsole.log(name);\n');
 
@@ -266,7 +270,7 @@ describe("bundle", () => {
     await bundle(join(root, "src/main.ts"), join(root, "dist/out.js"), {
       alsoShips: {
         name: "the web UI",
-        packages: [{ name, version, license: "EPL-2.0", texts: [] }],
+        packages: [{ name, version, license: "MIT", texts: [] }],
       },
     });
 
@@ -362,42 +366,5 @@ describe("bundleScript", () => {
 
     expect(file).toBe("service-worker.js");
     expect(existsSync(join(root, "dist", "service-worker.js"))).toBe(true);
-  });
-
-  it("opens the script with a comment that keeps the supplied notices of the EPL packages it includes", async () => {
-    const root = tempDir();
-    const { name, version, lines } = noticedPackage();
-    fakePackage(join(root, "node_modules", name), name, {
-      "package.json": eplPackage(name, version),
-    });
-    put(join(root, "src/main.ts"), `import { name } from "${name}";\nconsole.log(name);\n`);
-
-    const { file } = await bundleScript(
-      join(root, "src/main.ts"),
-      join(root, "dist"),
-      "frame",
-      "x",
-    );
-    const script = readFileSync(join(root, "dist", file), "utf8");
-
-    const comment = script.slice(0, script.indexOf("*/"));
-
-    expect(script.startsWith("/*!")).toBe(true);
-    for (const line of lines) {
-      expect(comment).toContain(line);
-    }
-  });
-
-  it("refuses a script that includes a package under the EPL with no supplied notice", async () => {
-    const root = tempDir();
-    fakePackage(join(root, "node_modules/copyleft"), "copyleft", {
-      "package.json": eplPackage("copyleft", "1.0.0"),
-    });
-    put(join(root, "src/main.ts"), 'import { name } from "copyleft";\nconsole.log(name);\n');
-
-    await expect(
-      bundleScript(join(root, "src/main.ts"), join(root, "dist"), "frame", "x"),
-    ).rejects.toThrow("copyleft");
-    expect(existsSync(join(root, "dist", "assets"))).toBe(false);
   });
 });

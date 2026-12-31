@@ -107,11 +107,11 @@ whose path data the web UI's icons copy, with the license copied beside them.
 - **Missing license text.** The build fails for a package whose notice would carry no license text.
   `packages/build` supplies, per package version, text a package's own files do not give it, such as
   license terms that live only in a README.
-- **The Eclipse Public License.** A package under the EPL, such as `elkjs`, which Mermaid lays out
-  diagrams with, always needs that text: the copyright notices in its code, which minification
-  strips, and a statement of where its source code is available. The frame's script opens with a
-  comment that carries it and names the server package's notices, and the build fails for a package
-  under the EPL without it.
+- **Ported code.** A package that ports another work's code may name it in a `THIRD_PARTY_NOTICES`
+  file, which ships with the package's license. `packages/build` supplies the notice of a port whose
+  package has none.
+- **The Eclipse Public License.** The build fails for a package under the EPL, which asks that every
+  copy carry its copyright notices and a statement of where its source code is available.
 
 ### Package checks
 
@@ -3671,8 +3671,8 @@ Its comments give each limit's value and the measurements behind it.
 
 A fenced `mermaid` block renders as a diagram. Mermaid never runs in the page and is not in its
 bundle: the page creates one frame, for its first diagram, at `/diagram-frame`
-([The diagram frame](#the-diagram-frame)), sandboxed with scripts only and laid out, though out of
-sight, so Mermaid can measure text, and draws its diagrams there one at a time, in order.
+([The diagram frame](#the-diagram-frame)), sandboxed with scripts only and out of sight, and draws
+its diagrams there one at a time, in order.
 
 - **The exchange.** The page posts the frame each diagram's text with an id and the Mermaid theme
   that matches the color scheme, and accepts an answer only from that frame's window, for the

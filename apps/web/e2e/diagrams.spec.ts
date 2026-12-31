@@ -200,6 +200,7 @@ test("a hostile source reaches neither the page, the network nor anywhere else",
       "flowchart LR",
       `  C["<iframe src='https://evil.example/'></iframe>"] --> D["<meta http-equiv='refresh' content='0;url=https://evil.example/'>"]`,
       `  click C callback "alert"`,
+      `  D --> E@{img: "https://evil.example/shape.png", label: "shape"}`,
     ].join("\n"),
     [
       "sequenceDiagram",
@@ -212,8 +213,10 @@ test("a hostile source reaches neither the page, the network nor anywhere else",
   const message = page.getByRole("article", { name: /^Message 1 by/ });
   await expect(message.locator("figure")).toHaveCount(3);
   await expect(message.locator("figure[aria-busy]")).toHaveCount(0, { timeout: 30_000 });
+  // Each is drawn, so what its source asks for reached the page.
+  await expect(message.locator("figure img")).toHaveCount(3);
   // No drawing can be opened on its own, outside the web UI's policy, where
-  // what Mermaid's strict level keeps, such as an image in a label, loads.
+  // what Mermaid's strict level keeps, such as an image shape's picture, loads.
   for (const image of await message.locator("figure img").all()) {
     await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete)).toBe(true);
     expect(await opensOnItsOwn(image)).toBe(false);

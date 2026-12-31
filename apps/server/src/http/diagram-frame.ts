@@ -24,9 +24,9 @@ const scriptPath = /^assets\/diagram-frame-[A-Za-z0-9]+\.js$/;
 // diagramFramePolicy is the frame's content security policy. The script, and
 // the pages that may frame it, are named by the server's origin, so the
 // policy does not depend on how a browser reads 'self' in a frame whose
-// origin is opaque. Mermaid styles its SVG inline and
-// measures text with those styles, which only the frame allows: it reaches
-// neither the app nor the network.
+// origin is opaque. The script edits the inline style of the SVG Mermaid
+// draws, which only the frame allows: it reaches neither the app nor the
+// network.
 export function diagramFramePolicy(origin: string, script: string): string {
   return (
     `sandbox allow-scripts; default-src 'none'; script-src ${origin}/${script}; ` +
